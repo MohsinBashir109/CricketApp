@@ -8,6 +8,11 @@ require Pod::Executable.execute_command('node', ['-p',
 platform :ios, min_ios_version_supported
 prepare_react_native_project!
 
+# Required so the Swift Firebase pods can import their non-modular
+# dependencies (GoogleUtilities, FirebaseAuthInterop, etc.) when built
+# as static libraries.
+use_modular_headers!
+
 linkage = ENV['USE_FRAMEWORKS']
 if linkage != nil
   Pod::UI.puts "Configuring Pod with #{linkage}ally linked Frameworks".green
@@ -30,5 +35,22 @@ target 'CricketApp' do
       :mac_catalyst_enabled => false,
       # :ccache_enabled => true
     )
+
+    # Xcode 26's clang is stricter about `consteval`, which breaks fmt 11.0.2's
+    # compile-time format-string check (fmt is pulled in via RCT-Folly/glog).
+    # fmt/base.h defines FMT_USE_CONSTEVAL unconditionally (ignoring any -D), so
+    # patch the detection so its first branch always wins -> FMT_USE_CONSTEVAL 0,
+    # which makes FMT_CONSTEVAL fall back to constexpr.
+    fmt_base = File.join(__dir__, 'Pods', 'fmt', 'include', 'fmt', 'base.h')
+    if File.exist?(fmt_base)
+      contents = File.read(fmt_base)
+      needle = "#if !defined(__cpp_lib_is_constant_evaluated)\n#  define FMT_USE_CONSTEVAL 0"
+      patched = "#if !defined(__cpp_lib_is_constant_evaluated) || 1 // patched: disable consteval (Xcode 26)\n#  define FMT_USE_CONSTEVAL 0"
+      if contents.include?(needle)
+        File.chmod(0644, fmt_base)
+        File.write(fmt_base, contents.sub(needle, patched))
+        Pod::UI.puts "[fmt] Patched base.h to disable consteval for Xcode 26".green
+      end
+    end
   end
 end

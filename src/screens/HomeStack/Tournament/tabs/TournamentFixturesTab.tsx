@@ -32,6 +32,7 @@ import {
   deleteTournamentFixture,
   generateFullTournamentSchedule,
   generateTournamentFixtures,
+  resolveKnockoutByes,
   setFixtureLive,
   updateTournamentFixture,
 } from '../../../../features/tournament/tournamentSlice';
@@ -563,6 +564,9 @@ const TournamentFixturesTab = ({ tournamentId, navigation }: any) => {
               forceRegenerate: fixtures.length > 0,
             }),
           );
+          // Resolve any first-round knockout byes seeded directly at generation
+          // (knockout-only tournaments without a group-stage fill step).
+          dispatch(resolveKnockoutByes({ tournamentId }));
         } else {
           dispatch(
             generateTournamentFixtures({
@@ -580,6 +584,8 @@ const TournamentFixturesTab = ({ tournamentId, navigation }: any) => {
               qualifiersPerGroup: payload.qualifiersPerGroup,
             }),
           );
+          // Resolve the odd-team-out bye in a legacy single-round knockout.
+          dispatch(resolveKnockoutByes({ tournamentId }));
         }
 
         showSuccessToast('Fixtures generated', 'Tournament schedule is ready.');
@@ -1093,6 +1099,8 @@ const TournamentFixturesTab = ({ tournamentId, navigation }: any) => {
                   }),
                 );
               }
+              // Promote any team drawn against a bye into its next-round slot.
+              dispatch(resolveKnockoutByes({ tournamentId }));
             }
             showSuccessToast('Fixture saved', 'Changes have been updated.');
           } catch (e) {

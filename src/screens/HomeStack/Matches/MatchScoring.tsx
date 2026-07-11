@@ -21,6 +21,7 @@ import { useDispatch, useSelector } from 'react-redux';
 import {
   applyFixtureSlotPatches,
   completeFixture,
+  resolveKnockoutByes,
 } from '../../../features/tournament/tournamentSlice';
 import { computeKnockoutFillFromGroupStage } from '../../../features/tournament/tournamentBracketSync';
 import { store } from '../../../features/store/store';
@@ -334,6 +335,8 @@ const MatchScoring = () => {
             }),
           );
         }
+        // Promote any team drawn against a bye into its next-round slot.
+        dispatch(resolveKnockoutByes({ tournamentId: matchSnapshot.tournamentId }));
       }
 
       if (opts?.navigateToSummary) {

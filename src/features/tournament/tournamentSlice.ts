@@ -460,24 +460,26 @@ const tournamentSlice = createSlice({
         action.payload.manualOutcome === undefined ? null : action.payload.manualOutcome;
 
       const w = action.payload.winnerTeamId;
-      if (
-        action.payload.status === 'completed' &&
-        w &&
-        fixture.stage === 'KNOCKOUT' &&
-        fixture.advancesWinnerToFixtureId &&
-        fixture.advancesWinnerAs
-      ) {
+      if (action.payload.status === 'completed' && w && fixture.stage === 'KNOCKOUT') {
         fixture.winnerTeamId = w;
-        const next = state.fixturesById[fixture.advancesWinnerToFixtureId];
-        if (next) {
-          if (fixture.advancesWinnerAs === 'teamA') {
-            next.teamAId = w;
-            next.teamAPlaceholder = null;
-          } else {
-            next.teamBId = w;
-            next.teamBPlaceholder = null;
+
+        // Advance the winner to the next round when there is one...
+        if (fixture.advancesWinnerToFixtureId && fixture.advancesWinnerAs) {
+          const next = state.fixturesById[fixture.advancesWinnerToFixtureId];
+          if (next) {
+            if (fixture.advancesWinnerAs === 'teamA') {
+              next.teamAId = w;
+              next.teamAPlaceholder = null;
+            } else {
+              next.teamBId = w;
+              next.teamBPlaceholder = null;
+            }
+            next.updatedAt = now;
           }
-          next.updatedAt = now;
+        } else if (fixture.knockoutRound === 'F') {
+          // ...otherwise, if this is the wired-bracket Final, record the champion.
+          // (Legacy flat knockouts have no knockoutRound and no real final.)
+          t.winnerTeamId = w;
         }
       }
 
@@ -553,6 +555,7 @@ const tournamentSlice = createSlice({
         teamBId: string;
         roundLabel: string;
         groupId: string | null;
+        stage?: 'GROUP' | 'KNOCKOUT';
       };
 
       const addFixture = (
@@ -577,6 +580,8 @@ const tournamentSlice = createSlice({
           updatedAt: now,
           matchId: null,
           resultSummary: null,
+          // Tag knockout rows so they are excluded from the group points table.
+          stage: f.stage ?? 'GROUP',
         };
         state.fixtureIdsByTournamentId[action.payload.tournamentId].push(fixtureId);
       };
@@ -585,7 +590,12 @@ const tournamentSlice = createSlice({
       const fixtureRows: FixtureRow[] = [];
 
       if (action.payload.mode === 'knockout') {
-        fixtureRows.push(...generateKnockoutFixtures({ teamIds }));
+        fixtureRows.push(
+          ...generateKnockoutFixtures({ teamIds }).map(r => ({
+            ...r,
+            stage: 'KNOCKOUT' as const,
+          })),
+        );
       } else {
         const doubleRoundRobin =
           action.payload.doubleRoundRobin ??
@@ -937,6 +947,69 @@ const tournamentSlice = createSlice({
       });
     },
 
+    /**
+     * Auto-advance knockout fixtures where one side is a BYE and the other is a
+     * resolved real team. Byes are not playable, so the real team must skip the
+     * round and be promoted into its next-round slot. Runs a fixed-point loop so
+     * chained byes (a bye winner feeding another bye) also resolve.
+     */
+    resolveKnockoutByes(state, action: PayloadAction<{ tournamentId: string }>) {
+      if (!state.fixturesById) state.fixturesById = {};
+      if (!state.fixtureIdsByTournamentId) state.fixtureIdsByTournamentId = {};
+
+      const ids = state.fixtureIdsByTournamentId[action.payload.tournamentId] ?? [];
+      const now = new Date().toISOString();
+
+      const isReal = (teamId: string | null | undefined) =>
+        !!teamId &&
+        teamId !== TOURNAMENT_BYE_TEAM_ID &&
+        !isTournamentPlaceholderTeamId(teamId);
+
+      let changed = true;
+      let guard = 0;
+      while (changed && guard < ids.length + 1) {
+        changed = false;
+        guard += 1;
+
+        for (const id of ids) {
+          const fixture = state.fixturesById[id];
+          if (!fixture) continue;
+          if (fixture.stage !== 'KNOCKOUT') continue;
+          if (fixture.status === 'completed') continue;
+
+          const aBye = fixture.teamAId === TOURNAMENT_BYE_TEAM_ID;
+          const bBye = fixture.teamBId === TOURNAMENT_BYE_TEAM_ID;
+          if (aBye === bBye) continue; // need exactly one bye side
+
+          const realId = aBye ? fixture.teamBId : fixture.teamAId;
+          if (!isReal(realId)) continue; // real side not resolved yet
+
+          fixture.status = 'completed';
+          fixture.winnerTeamId = realId;
+          fixture.resultSummary = 'Bye (advanced)';
+          fixture.updatedAt = now;
+
+          if (fixture.advancesWinnerToFixtureId && fixture.advancesWinnerAs) {
+            const next = state.fixturesById[fixture.advancesWinnerToFixtureId];
+            if (next) {
+              if (fixture.advancesWinnerAs === 'teamA') {
+                next.teamAId = realId;
+                next.teamAPlaceholder = null;
+              } else {
+                next.teamBId = realId;
+                next.teamBPlaceholder = null;
+              }
+              next.updatedAt = now;
+            }
+          }
+          changed = true;
+        }
+      }
+
+      const t = state.tournamentsById[action.payload.tournamentId];
+      if (t) t.updatedAt = now;
+    },
+
     updateTournamentFixture(
       state,
       action: PayloadAction<{
@@ -1055,6 +1128,7 @@ export const {
   generateTournamentFixtures,
   generateFullTournamentSchedule,
   applyFixtureSlotPatches,
+  resolveKnockoutByes,
   deleteTournamentFixture,
   updateTournamentFixture,
   submitPickFromSavedTeamsResult,

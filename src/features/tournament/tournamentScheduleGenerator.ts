@@ -167,10 +167,15 @@ export function generateKnockoutShellPlans(args: {
 
   let firstRoundPairs: [string | null, string | null][] = [];
 
+  // Cross pairing produces exactly `groupCount` first-round matches, which only
+  // fills a clean bracket when the qualifier count is already a power of two
+  // (bracketSize === n). Otherwise fall back to the seed path, which pads with
+  // byes so the bracket is well-formed for any group count (e.g. 6 groups).
   const canCross =
     qualifyPerGroup === 2 &&
     groupCount % 2 === 0 &&
-    groupLetters.length === groupCount;
+    groupLetters.length === groupCount &&
+    bracketSize === n;
 
   if (canCross) {
     firstRoundPairs = buildTopTwoCrossGroupPairs(groupLetters);

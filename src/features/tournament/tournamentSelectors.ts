@@ -283,6 +283,24 @@ export const selectTournamentPointsTable = (state: RootState, tournamentId: stri
     }
   });
 
+  // Byes: mirror the qualification standings (calculateGroupStandings) so the
+  // displayed table matches who actually qualifies. A group bye counts as a win.
+  selectTournamentFixtures(state, tournamentId).forEach(fixture => {
+    if (fixture.stage === 'KNOCKOUT') return;
+    if (!(fixture.stage == null || fixture.stage === 'GROUP')) return;
+    const aBye = fixture.teamAId === TOURNAMENT_BYE_TEAM_ID;
+    const bBye = fixture.teamBId === TOURNAMENT_BYE_TEAM_ID;
+    if (aBye === bBye) return;
+    if (!['completed', 'no_result', 'abandoned', 'cancelled'].includes(fixture.status)) return;
+    const realId = aBye ? fixture.teamBId : fixture.teamAId;
+    if (!realId || realId === TOURNAMENT_BYE_TEAM_ID) return;
+    const row = rowsByTeam[realId];
+    if (!row) return;
+    row.played += 1;
+    row.won += 1;
+    row.points += pts.win ?? 2;
+  });
+
   const computed: Omit<PointsRow, 'lastFive'>[] = Object.values(rowsByTeam).map(r => {
     const forOvers = ballsToOversFloat(r.ballsFaced);
     const againstOvers = ballsToOversFloat(r.ballsBowled);

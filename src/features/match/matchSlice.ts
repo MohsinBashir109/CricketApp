@@ -780,6 +780,7 @@ const matchSlice = createSlice({
       innings.totalRuns += totalRuns;
 
       // ✅ WICKET
+      let isAllOut = false;
       if (action.payload.wicket) {
         innings.totalWickets += 1;
 
@@ -807,11 +808,7 @@ const matchSlice = createSlice({
         const batCount = batTeam.players.length;
         const maxWickets = Math.max(batCount - 1, 0); // 11 => 10 wickets, 5 => 4 wickets
         if (batCount <= 1 || innings.totalWickets >= maxWickets) {
-          innings.isCompleted = true;
-          innings.activeModal = null; // close modal; innings finished
-          innings.pendingBowlerChange = false;
-          innings.winnerReason = 'ALL_OUT';
-          return;
+          isAllOut = true;
         }
       }
 
@@ -827,26 +824,44 @@ const matchSlice = createSlice({
         if (runsOffBat === 6) striker.sixes = (striker.sixes ?? 0) + 1;
       }
 
-      // Bowler stats
-      bowler.conceded = (bowler.conceded ?? 0) + totalRuns;
+      // Bowler stats — byes/leg-byes are NOT charged to the bowler
+      if (!isBye && !isLegBye) {
+        bowler.conceded = (bowler.conceded ?? 0) + totalRuns;
+      }
       if (isWide) bowler.wides = (bowler.wides ?? 0) + extraRuns;
       if (isNoBall) bowler.noBalls = (bowler.noBalls ?? 0) + extraRuns;
       if (action.payload.wicket) bowler.wickets = (bowler.wickets ?? 0) + 1;
 
-      // ✅ increment legal ball + check overs end
+      // ✅ increment legal ball
       if (isLegal) {
         const prevBalls = oversToBalls(bowler.overs);
         bowler.overs = ballsToOvers(prevBalls + 1);
         innings.totalBalls += 1;
+      }
 
-        // ✅ OVERS DONE CHECK after increment
-        if (innings.totalBalls >= maxBalls) {
-          innings.isCompleted = true;
-          innings.activeModal = null;
-          innings.pendingBowlerChange = false;
-          innings.winnerReason = 'OVERS_DONE';
-          return;
-        }
+      // Runs physically run by the batsmen — drives strike rotation.
+      // A wide's +1 penalty is NOT run; a no-ball's off-bat runs ARE.
+      const batsmenRun = isWide
+        ? Math.max(extraRuns - 1, 0)
+        : isBye || isLegBye
+          ? extraRuns
+          : runsOffBat;
+
+      // ✅ END-OF-INNINGS CHECKS — priority: all-out > overs done > target chased.
+      // Stats for this delivery are already credited above so nothing is lost.
+      if (isAllOut) {
+        innings.isCompleted = true;
+        innings.activeModal = null; // close modal; innings finished
+        innings.pendingBowlerChange = false;
+        innings.winnerReason = 'ALL_OUT';
+        return;
+      }
+      if (isLegal && innings.totalBalls >= maxBalls) {
+        innings.isCompleted = true;
+        innings.activeModal = null;
+        innings.pendingBowlerChange = false;
+        innings.winnerReason = 'OVERS_DONE';
+        return;
       }
       if (match.currentInnings === 2 && match.innings1) {
         const target = (match.innings1.totalRuns ?? 0) + 1;
@@ -869,11 +884,16 @@ const matchSlice = createSlice({
         }
       }
 
-      // Strike rotation on odd totals (includes wides/no-balls)
-      if (totalRuns % 2 === 1) {
+      // Strike rotation on odd runs physically run by the batsmen.
+      // Also flip outTarget so a pending new batsman fills the correct end.
+      if (batsmenRun % 2 === 1) {
         const tmp = innings.strikerId;
         innings.strikerId = innings.nonStrikerId;
         innings.nonStrikerId = tmp;
+        if (innings.outTarget) {
+          innings.outTarget =
+            innings.outTarget === 'STRIKER' ? 'NON_STRIKER' : 'STRIKER';
+        }
       }
 
       // End of over (only after legal 6th ball)
@@ -881,6 +901,11 @@ const matchSlice = createSlice({
         const tmp = innings.strikerId;
         innings.strikerId = innings.nonStrikerId;
         innings.nonStrikerId = tmp;
+        // Ends switch at the over break, so the pending-batsman slot flips too.
+        if (innings.outTarget) {
+          innings.outTarget =
+            innings.outTarget === 'STRIKER' ? 'NON_STRIKER' : 'STRIKER';
+        }
 
         // ✅ only ask for bowler if innings NOT completed (we already returned above if overs done)
         innings.bowlerId = null;
@@ -916,15 +941,18 @@ const matchSlice = createSlice({
       }
 
       let winnerTeam: 'teamA' | 'teamB' | null = null;
-      let resultReason: MatchSetup['resultReason'] = 'TIE';
 
       if (teamARuns > teamBRuns) {
         winnerTeam = 'teamA';
-        resultReason = 'DEFENDED';
       } else {
         winnerTeam = 'teamB';
-        resultReason = 'CHASED';
       }
+
+      // The chasing team is whoever batted second. If they won it was a chase
+      // (won by wickets); otherwise the first-innings team defended (won by runs).
+      const chasingTeam = i2.battingTeam;
+      const resultReason: MatchSetup['resultReason'] =
+        winnerTeam === chasingTeam ? 'CHASED' : 'DEFENDED';
 
       match.isCompleted = true;
       match.winnerTeam = winnerTeam;

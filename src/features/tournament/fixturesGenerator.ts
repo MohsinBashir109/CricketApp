@@ -1,3 +1,5 @@
+import { TOURNAMENT_BYE_TEAM_ID } from '../../types/TournamentTypes';
+
 type RoundRobinFixture = {
   teamAId: string;
   teamBId: string;
@@ -42,17 +44,28 @@ export function generateKnockoutFixtures({
   teamIds: string[];
   roundPrefix?: string;
 }): RoundRobinFixture[] {
-  // Minimal single-elimination: pair teams in order; if odd, last team gets a bye (no fixture).
+  // Minimal single-elimination: pair teams outer-in (top seed vs bottom seed).
+  // If the count is odd, the leftover middle team gets a bye fixture (it is
+  // recorded and auto-advanced) rather than being silently dropped.
   const unique = Array.from(new Set(teamIds));
   const fixtures: RoundRobinFixture[] = [];
-  const pairsCount = Math.floor(unique.length / 2);
-  for (let i = 0; i < pairsCount; i += 1) {
-    const a = unique[i];
-    const b = unique[unique.length - 1 - i];
+  let lo = 0;
+  let hi = unique.length - 1;
+  while (lo < hi) {
     fixtures.push({
-      teamAId: a,
-      teamBId: b,
+      teamAId: unique[lo],
+      teamBId: unique[hi],
       roundLabel: `${roundPrefix} Round 1`,
+      groupId: null,
+    });
+    lo += 1;
+    hi -= 1;
+  }
+  if (lo === hi) {
+    fixtures.push({
+      teamAId: unique[lo],
+      teamBId: TOURNAMENT_BYE_TEAM_ID,
+      roundLabel: `${roundPrefix} Round 1 (Bye)`,
       groupId: null,
     });
   }
