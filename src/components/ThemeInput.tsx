@@ -10,6 +10,7 @@ import {
 } from 'react-native';
 import { fontPixel, heightPixel, widthPixel } from '../utils/constants';
 
+import { useState } from 'react';
 import { colors } from '../utils/colors';
 import { fontFamilies } from '../utils/fontfamilies';
 import { useThemeContext } from '../theme/themeContext';
@@ -46,6 +47,19 @@ type TextInputField = {
 const ThemeInput = (props: TextInputField) => {
   const { isDark } = useThemeContext();
   const palette = colors[isDark ? 'dark' : 'light'];
+
+  // For password fields, the right icon toggles masking. Start hidden.
+  const [hidden, setHidden] = useState(true);
+  const isPasswordField = !!props.secureTextEntry;
+  const passwordVisible = isPasswordField && !hidden;
+
+  const onRightIconPress = () => {
+    if (isPasswordField) {
+      setHidden(prev => !prev);
+    }
+    props.onPressRightIcon?.();
+  };
+
   return (
     <View style={[style.containerOuter, props.containerStyleOuter]}>
       {(!!props.title || !!props.titleInfoPress) && (
@@ -103,22 +117,31 @@ const ThemeInput = (props: TextInputField) => {
             props.styleContainer,
             { color: colors[isDark ? 'dark' : 'light'].text },
           ]}
-          secureTextEntry={props.secureTextEntry}
+          secureTextEntry={isPasswordField ? hidden : false}
           keyboardType={props.keyboardType}
           blurOnSubmit={props.blurOnSubmit}
         />
         {props.rightIcon && (
           <TouchableOpacity
-            onPress={props.onPressRightIcon}
+            onPress={onRightIconPress}
             style={style.Touch}
             activeOpacity={0.7}
+            hitSlop={10}
+            accessibilityRole="button"
+            accessibilityLabel={
+              isPasswordField
+                ? passwordVisible
+                  ? 'Hide password'
+                  : 'Show password'
+                : undefined
+            }
           >
             <Image
               resizeMode="contain"
               style={style.rightIcon}
               source={props.rightIcon}
               tintColor={
-                props.isVisibleRightIcon
+                props.isVisibleRightIcon || passwordVisible
                   ? colors[isDark ? 'dark' : 'light'].gray1
                   : colors[isDark ? 'dark' : 'light'].primary
               }

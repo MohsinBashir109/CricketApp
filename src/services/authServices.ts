@@ -24,6 +24,32 @@ const toAuthResultError = (err: unknown): AuthResult => {
   return { ok: false, code, message };
 };
 
+// Maps Firebase auth error codes to messages we can safely show a user.
+// The raw Firebase `message` ("Firebase: Error (auth/invalid-credential).")
+// leaks internals and isn't friendly, so screens should use this instead.
+export const authErrorMessage = (code: string): string => {
+  switch (code) {
+    case 'auth/invalid-email':
+      return 'That email address doesn’t look right.';
+    case 'auth/user-disabled':
+      return 'This account has been disabled. Please contact support.';
+    case 'auth/user-not-found':
+    case 'auth/wrong-password':
+    case 'auth/invalid-credential':
+      return 'Incorrect email or password.';
+    case 'auth/email-already-in-use':
+      return 'An account with this email already exists.';
+    case 'auth/weak-password':
+      return 'Password should be at least 6 characters.';
+    case 'auth/too-many-requests':
+      return 'Too many attempts. Please wait a moment and try again.';
+    case 'auth/network-request-failed':
+      return 'Network error. Check your connection and try again.';
+    default:
+      return 'Something went wrong. Please try again.';
+  }
+};
+
 // ---------- Sign In ----------
 export const handleSignIn = async (
   email: string,

@@ -14,9 +14,10 @@ import Button from '../../../components/themeButton';
 import ThemeInput from '../../../components/ThemeInput';
 import ThemeText from '../../../components/ThemeText';
 import { db } from '../../../dbConfig/firebase';
-import { handleSignUp } from '../../../services/authServices';
+import { authErrorMessage, handleSignUp } from '../../../services/authServices';
 import { heightPixel } from '../../../utils/constants';
 import { routes } from '../../../utils/routes';
+import { showErrorToast, showSuccessToast } from '../../../utils/toast';
 import { useNavigation } from '@react-navigation/native';
 import { useThemeContext } from '../../../theme/themeContext';
 
@@ -32,35 +33,42 @@ const Signup = () => {
   const [isloading, setIsloading] = useState(false);
 
   const onSignUpPress = async () => {
-    if (!email || !password || !userName || !confirmPassword) {
+    if (!email.trim() || !password || !userName.trim() || !confirmPassword) {
+      showErrorToast('Missing details', 'Please fill in all the fields.');
       return;
     }
     if (password !== confirmPassword) {
+      showErrorToast('Passwords don’t match', 'Please re-enter your password.');
       return;
     }
 
     try {
       setIsloading(true);
       const res = await handleSignUp(email, password, userName);
-      console.log('signup', res);
-      if (res?.ok) {
-        const firebaseUser = res?.user;
-
-        if (firebaseUser?.uid) {
-          const set = await setDoc(doc(db, 'users', firebaseUser.uid), {
-            uid: firebaseUser.uid,
-            email: firebaseUser.email || email,
-            userName: userName,
-            createdAt: serverTimestamp(),
-            updatedAt: serverTimestamp(),
-          });
-          console.log('asdasdasdasd', set);
-          navigation.navigate(routes.signIn);
-        }
+      if (!res.ok) {
+        showErrorToast('Sign up failed', authErrorMessage(res.code));
+        return;
       }
-      setIsloading(false);
+
+      const firebaseUser = res.user;
+      if (firebaseUser?.uid) {
+        await setDoc(doc(db, 'users', firebaseUser.uid), {
+          uid: firebaseUser.uid,
+          email: firebaseUser.email || email,
+          userName: userName,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+      }
+
+      showSuccessToast(
+        `Welcome, ${userName.trim()}!`,
+        'Your account is ready. Please sign in.',
+      );
+      navigation.navigate(routes.signIn);
     } catch (error) {
-      console.log('signup error', error);
+      showErrorToast('Sign up failed', 'Something went wrong. Please try again.');
+    } finally {
       setIsloading(false);
     }
   };

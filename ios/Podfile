@@ -8,13 +8,6 @@ require Pod::Executable.execute_command('node', ['-p',
 platform :ios, min_ios_version_supported
 prepare_react_native_project!
 
-# Build the React Native Firebase pods as static frameworks so the Swift
-# Firebase pods can import their (non-modular) dependencies. This replaces a
-# global `use_modular_headers!`, which on RN 0.83 forces the React runtime
-# pods (React-jsitooling / React-RuntimeCore) to be modular and collide on the
-# shared `react_runtime` module name ("Redefinition of module 'react_runtime'").
-$RNFirebaseAsStaticFramework = true
-
 linkage = ENV['USE_FRAMEWORKS']
 if linkage != nil
   Pod::UI.puts "Configuring Pod with #{linkage}ally linked Frameworks".green
@@ -23,17 +16,6 @@ end
 
 target 'CricketApp' do
   config = use_native_modules!
-
-  # Firebase's Swift pods import these (non-modular) dependencies and, when built
-  # as static libraries, need them to generate module maps. We enable modular
-  # headers only for these specific pods instead of globally, because a global
-  # `use_modular_headers!` forces the React runtime pods to be modular and makes
-  # React-jsitooling / React-RuntimeCore collide on the `react_runtime` module.
-  pod 'GoogleUtilities', :modular_headers => true
-  pod 'FirebaseAuthInterop', :modular_headers => true
-  pod 'FirebaseAppCheckInterop', :modular_headers => true
-  pod 'RecaptchaInterop', :modular_headers => true
-  pod 'FirebaseFirestoreInternal', :modular_headers => true
 
   use_react_native!(
     :path => config[:reactNativePath],
