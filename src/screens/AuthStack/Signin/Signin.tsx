@@ -12,7 +12,8 @@ import AuthWrapper from '../../../wrappers/AuthWrapper';
 import Button from '../../../components/themeButton';
 import ThemeInput from '../../../components/ThemeInput';
 import ThemeText from '../../../components/ThemeText';
-import { handleSignIn } from '../../../services/authServices';
+import { authErrorMessage, handleSignIn } from '../../../services/authServices';
+import { showErrorToast, showSuccessToast } from '../../../utils/toast';
 import { heightPixel } from '../../../utils/constants';
 import { routes } from '../../../utils/routes';
 import { setuser } from '../../../features/auth/authSlice';
@@ -29,22 +30,28 @@ const Signin = () => {
   const [isloading, setIsloading] = useState(false);
 
   const onSignInPress = async () => {
-    if (!email || !password) {
+    if (!email.trim() || !password) {
+      showErrorToast('Missing details', 'Please enter your email and password.');
       return;
     }
 
     try {
       setIsloading(true);
       const res = await handleSignIn(email, password);
-      console.log('signin', res);
-      if (res?.ok) {
+      if (res.ok) {
+        const name = res.user.displayName?.trim();
         dispatch(setuser(res.user));
-
+        showSuccessToast(
+          name ? `Welcome back, ${name}!` : 'Welcome back!',
+          'You’re signed in.',
+        );
         navigation.replace(routes.home);
+      } else {
+        showErrorToast('Sign in failed', authErrorMessage(res.code));
       }
-      setIsloading(false);
     } catch (error) {
-      console.log('signup error', error);
+      showErrorToast('Sign in failed', 'Something went wrong. Please try again.');
+    } finally {
       setIsloading(false);
     }
   };

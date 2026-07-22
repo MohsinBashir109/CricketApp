@@ -545,6 +545,49 @@ const StartMatchWizard = () => {
                 );
               })}
             </View>
+
+            {!route.params?.presetMatch ? (
+              <Pressable
+                onPress={() => setAddDuringMatchMode(v => !v)}
+                style={({ pressed }) => [
+                  styles.duringMatchToggle,
+                  {
+                    borderColor: addDuringMatchMode ? theme.primary : theme.border,
+                    backgroundColor: addDuringMatchMode
+                      ? `${theme.primary}14`
+                      : theme.surface,
+                    opacity: pressed ? 0.92 : 1,
+                  },
+                ]}
+                accessibilityRole="checkbox"
+                accessibilityState={{ checked: addDuringMatchMode }}
+              >
+                <View
+                  style={[
+                    styles.duringMatchCheck,
+                    {
+                      borderColor: addDuringMatchMode ? theme.primary : theme.border,
+                      backgroundColor: addDuringMatchMode ? theme.primary : 'transparent',
+                    },
+                  ]}
+                >
+                  {addDuringMatchMode ? (
+                    <ThemeText color="white" style={styles.duringMatchCheckMark}>
+                      ✓
+                    </ThemeText>
+                  ) : null}
+                </View>
+                <View style={styles.duringMatchTextCol}>
+                  <ThemeText color="text" style={styles.duringMatchTitle}>
+                    Add players during the match
+                  </ThemeText>
+                  <ThemeText color="secondaryText" style={styles.duringMatchSub}>
+                    Skip lineups for now — add players while scoring.
+                  </ThemeText>
+                </View>
+              </Pressable>
+            ) : null}
+
             <View style={styles.navRow}>
               <Button
                 title="Back"
@@ -791,6 +834,41 @@ const styles = StyleSheet.create({
 
   teamCardRow: {
     gap: heightPixel(10),
+  },
+  duringMatchToggle: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: widthPixel(12),
+    marginTop: heightPixel(14),
+    borderRadius: widthPixel(14),
+    borderWidth: 1,
+    paddingVertical: heightPixel(12),
+    paddingHorizontal: widthPixel(14),
+  },
+  duringMatchCheck: {
+    width: widthPixel(22),
+    height: widthPixel(22),
+    borderRadius: widthPixel(6),
+    borderWidth: 2,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  duringMatchCheckMark: {
+    fontSize: fontPixel(13),
+    fontFamily: fontFamilies.bold,
+    lineHeight: fontPixel(16),
+  },
+  duringMatchTextCol: {
+    flex: 1,
+    minWidth: 0,
+  },
+  duringMatchTitle: {
+    fontFamily: fontFamilies.bold,
+    fontSize: fontPixel(14),
+  },
+  duringMatchSub: {
+    marginTop: heightPixel(2),
+    fontSize: fontPixel(12),
   },
   teamCard: {
     flexDirection: 'row',
